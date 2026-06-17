@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>EduNovel AI — Infinite Interactive Learning</title>
+    
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="theme-color" content="#020617">
+    
+    <link rel="manifest" href="data:application/json,{%22name%22:%22EduNovel%20AI%22,%22short_name%22:%22EduNovel%22,%22start_url%22:%22.%22,%22display%22:%22standalone%22,%22background_color%22:%22%23020617%22,%22theme_color%22:%22%23020617%22}">
+
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.4.120/pdf.min.js"></script>
+    <script src="https://js.puter.com/v2/"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Crimson+Pro:ital,wght@0,400;0,600;1,400&display=swap');
+        
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        body { font-family: 'Inter', sans-serif; overscroll-behavior: none; background-color: #020617; }
+
+        .typewriter-cursor::after {
+            content: '▋';
+            animation: blink 1s step-end infinite;
+            color: #818cf8;
+        }
+        @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0} }
+
+        .choice-btn {
+            background: rgba(99,102,241,0.08);
+            border: 1px solid rgba(99,102,241,0.25);
+            transition: all 0.18s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .choice-btn:active { transform: scale(0.98); background: rgba(99,102,241,0.2); }
+        
+        @media (prefers-reduced-motion: no-preference) {
+            .avatar-idle { animation: idleBounce 3s ease-in-out infinite; }
+            .avatar-thinking { animation: thinkingPulse 1.5s ease-in-out infinite; }
+            .avatar-celebrate { animation: celebrateShake 0.5s ease-out forwards; }
+            .avatar-wrong { animation: wrongOoze 0.6s ease-out forwards; }
+            .particle { animation: float-up 3s ease-in-out infinite; }
+            #stage-bg { transition: background 1.2s ease; }
+        }
+
+        @keyframes idleBounce {
+            0%, 100% { transform: translateY(0) scale(1); }
+            50% { transform: translateY(-6px) scale(1.01); }
+        }
+        @keyframes thinkingPulse {
+            0%, 100% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(0.96); opacity: 0.85; }
+        }
+        @keyframes celebrateShake {
+            0%, 100% { transform: scale(1); }
+            20% { transform: translateY(-15px) scale(1.15); }
+            50% { transform: rotate(-8deg); }
+            70% { transform: rotate(8deg); }
+        }
+        @keyframes wrongOoze {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-8px); }
+            75% { transform: translateX(8px); }
+        }
+        @keyframes float-up {
+            0% { opacity:0; transform: translateY(0) scale(0.5); }
+            30% { opacity:0.4; }
+            100% { opacity:0; transform: translateY(-70px) scale(1); }
+        }
+
+        #stage-bg {
+            background: radial-gradient(ellipse at 50% 80%, rgba(99,102,241,0.12) 0%, transparent 70%), linear-gradient(180deg, #0f0f1a 0%, #0d0d1e 100%);
+        }
+        #dialogue { font-family: 'Crimson Pro', serif; font-size: 1.2rem; line-height: 1.65; }
+        
+        /* Interactive Panel Keyboard Defenses */
+        .dialogue-pane {
+            max-height: calc(48vh + env(safe-area-inset-bottom));
+            padding-bottom: calc(1.5rem + env(safe-area-inset-bottom));
+        }
+    </style>
+</head>
+<body class="text-slate-100 h-screen flex flex-col overflow-hidden select-none">
+
+    <div id="offline-toast" class="fixed top-6 left-1/2 -translate-x-1/2 z-50 bg-amber-500 text-slate-950 font-bold text-xs px-4 py-2 rounded-full shadow-2xl flex items-center space-x-1.5 transform transition duration-300 scale-0 pointer-events-none">
+        <span>⚠️</span> <span>Signal lost. Running on emergency local storage.</span>
+    </div>
+
+    <div id="upload-screen" class="flex-1 flex flex-col justify-center items-center p-6 space-y-6 max-w-lg mx-auto w-full">
+        <div class="text-center space-y-2">
+            <div class="text-5xl mb-2" style="filter: drop-shadow(0 0 15px rgba(99,102,241,0.4))">🛸</div>
+            <h1 class="text-3xl font-extrabold tracking-tight bg-gradient-to-r from-indigo-300 to-purple-400 bg-clip-text text-transparent">EduNovel AI</h1>
+            <p class="text-sm text-slate-400 max-w-sm mx-auto">Feed a text document or massive PDF textbook into your companion AI. Watch it instantly transform dry info into an interactive, choice-driven survival adventure.</p>
+        </div>
+
+        <div id="auth-status-bar" class="w-full text-center text-xs py-2 rounded-xl bg-slate-900/50 border border-slate-800/80 hidden">
+            <span class="text-slate-400" id="auth-text">Establishing neural link...</span>
+            <button id="auth-btn" class="ml-2 underline text-indigo-400 font-semibold hidden" onclick="triggerPuterLogin()">Sync Cloud</button>
+        </div>
+
+        <div id="drop-zone" class="w-full border-2 border-dashed border-slate-700 bg-slate-900/30 rounded-2xl p-8 text-center cursor-pointer flex flex-col items-center space-y-3 transition">
+            <div class="w-12 h-12 rounded-xl bg-slate-900 flex items-center justify-center text-indigo-400 border border-slate-800">
+                <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+            </div>
+            <div>
+                <p class="font-semibold text-indigo-400 text-sm">Load Data Core (PDF)</p>
+                <p class="text-xs text-slate-500 mt-0.5">Drag & drop your textbook or tap to scan files</p>
+            </div>
+            <input type="file" id="pdf-input" accept=".pdf" class="hidden">
+        </div>
+
+        <div id="loading-state" class="w-full space-y-4 hidden">
+            <div class="w-full bg-slate-900 rounded-full h-2 overflow-hidden border border-slate-800">
+                <div id="loading-bar" class="bg-gradient-to-r from-indigo-500 to-purple-500 h-full w-0 transition-all duration-300 rounded-full"></div>
+            </div>
+            <div class="flex justify-between items-center text-xs text-slate-400 font-mono">
+                <span id="loading-status">Scanning sector arrays...</span>
+                <span id="loading-pct" class="text-indigo-400 font-bold">0%</span>
+            </div>
+            <div class="grid grid-cols-3 gap-2 text-[11px] text-center">
+                <div id="step-extract" class="p-2 rounded-xl bg-slate-900/40 border border-slate-800/50 text-slate-500">📥 Downloading</div>
+                <div id="step-parse" class="p-2 rounded-xl bg-slate-900/40 border border-slate-800/50 text-slate-500">🧠 Mapping Story</div>
+                <div id="step-build" class="p-2 rounded-xl bg-slate-900/40 border border-slate-800/50 text-slate-500">🎭 Lighting Stage</div>
+            </div>
+            <div id="error-box" class="hidden bg-red-950/40 border border-red-900/50 rounded-xl p-3 text-xs text-red-400 space-y-1">
+                <p class="font-bold">Core Defection</p><p id="error-msg"></p>
+                <button onclick="resetToUpload()" class="underline font-medium text-red-300">Reboot Deck</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="game-screen" class="hidden flex-1 flex flex-col h-full w-full max-w-lg mx-auto relative">
+        <div id="stage-bg" class="relative flex-1 flex flex-col justify-between overflow-hidden">
+            <div id="particles" class="absolute inset-0 pointer-events-none overflow-hidden"></div>
+            
+            <div class="relative z-10 flex items-center justify-between px-4 pt-4">
+                <button onclick="openSettings()" class="bg-slate-900/70 backdrop-blur-md border border-slate-800/80 p-2 rounded-full text-slate-300 active:scale-95 transition">⚙️</button>
+                <div class="flex items-center space-x-2 bg-slate-900/70 backdrop-blur-md px-3 py-1.5 rounded-full border border-slate-800/80 max-w-[40%]">
+                    <span id="novel-chapter" class="text-xs font-semibold tracking-wide truncate text-slate-300">Sector Alpha</span>
+                </div>
+                <div class="flex space-x-1.5">
+                    <div class="flex items-center space-x-1.5 bg-slate-900/70 backdrop-blur-md px-3 py-1.5 rounded-full border border-slate-800/80">
+                        <span class="text-xs">🎬</span>
+                        <span id="scene-counter" class="text-xs font-mono font-bold text-indigo-300">0/0</span>
+                    </div>
+                    <div class="flex items-center space-x-1.5 bg-slate-900/70 backdrop-blur-md px-3 py-1.5 rounded-full border border-slate-800/80">
+                        <span class="text-xs">⚡</span><span id="score-display" class="text-xs font-mono font-bold text-emerald-400">0</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="relative z-10 flex flex-col items-center pb-6 space-y-1">
+                <span id="scene-type-label" class="text-[10px] font-bold tracking-[0.2em] uppercase text-indigo-400 opacity-80">COMMS INCOMING</span>
+                <div id="avatar" class="text-7xl transition-all duration-300 transform avatar-idle">🤖</div>
+            </div>
+
+            <div id="review-banner" class="hidden absolute top-18 left-4 right-4 bg-amber-500/20 border border-amber-500/40 rounded-xl py-2 text-center text-xs text-amber-300 font-semibold backdrop-blur-sm z-10">
+                ⚠️ GLITCH DETECTED: Temporal loop requires memory confirmation!
+            </div>
+        </div>
+
+        <div id="dialogue-click-zone" class="bg-slate-950 border-t border-slate-900 flex flex-col dialogue-pane cursor-pointer">
+            <div class="flex-1 overflow-y-auto p-4 space-y-2">
+                <div class="flex items-center space-x-2 pointer-events-none">
+                    <span id="speaker" class="font-bold text-indigo-400 tracking-wide text-sm">AI Companion</span>
+                    <div id="typing-dot" class="hidden w-1.5 h-1.5 bg-indigo-400 rounded-full animate-ping"></div>
+                </div>
+                <p id="dialogue" class="text-slate-200 pointer-events-none"></p>
+            </div>
+            <div id="choices" class="px-4 pb-4 space-y-2 flex-shrink-0 cursor-default"></div>
+        </div>
+    </div>
+
+    <div id="settings-drawer" class="fixed inset-0 bg-slate-950/80 backdrop-blur-md z-40 flex flex-col justify-end transition-opacity duration-300 opacity-0 pointer-events-none">
+        <div class="absolute inset-0" onclick="closeSettings()"></div>
+        <div id="settings-sheet" class="bg-slate-900 border-t border-slate-800 rounded-t-3xl p-6 space-y-5 relative z-50 transform transition-transform duration-300 ease-out translate-y-full max-w-lg mx-auto w-full">
+            <div class="flex justify-between items-center border-b border-slate-800 pb-3">
+                <h3 class="font-bold text-base text-slate-200">Deck Mechanics & Databanks</h3>
+                <button onclick="closeSettings()" class="text-xs bg-slate-800 px-3 py-1 rounded-full text-slate-400">Close</button>
+            </div>
+            
+            <div class="space-y-3 text-xs">
+                <div class="flex justify-between items-center bg-slate-950 p-3 rounded-xl border border-slate-800">
+                    <span class="text-slate-400">Acoustic Audio Feedback</span>
+                    <button id="sound-toggle-btn" onclick="toggleSoundSetting()" class="px-3 py-1 rounded-lg bg-indigo-600 font-bold text-white">ON</button>
+                </div>
+                <div class="bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-2">
+                    <div class="flex justify-between"><span class="text-slate-400">Teletype Text Speed</span><span id="speed-lbl" class="font-mono text-indigo-400">Normal</span></div>
+                    <input type="range" id="speed-slider" min="5" max="40" value="18" class="w-full accent-indigo-500" oninput="updateSpeedSetting(this.value)">
+                </div>
+                <div class="bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-2">
+                    <span class="text-slate-400 font-medium block">Leitner Memory Bank Nodes</span>
+                    <div class="grid grid-cols-3 gap-2 text-center font-mono text-[11px] pt-1">
+                        <div class="p-2 bg-red-950/30 border border-red-900/40 rounded-lg"><p class="text-slate-500">Volatile (Box 1)</p><p id="l-b1" class="font-bold text-red-400 text-sm">0</p></div>
+                        <div class="p-2 bg-amber-950/30 border border-amber-900/40 rounded-lg"><p class="text-slate-500">Stable (Box 2)</p><p id="l-b2" class="font-bold text-amber-400 text-sm">0</p></div>
+                        <div class="p-2 bg-emerald-950/30 border border-emerald-900/40 rounded-lg"><p class="text-slate-500">Secured</p><p id="l-bm" class="font-bold text-emerald-400 text-sm">0</p></div>
+                    </div>
+                </div>
+            </div>
+            <button onclick="wipeLocalStoragePipeline()" class="w-full py-2.5 bg-red-900/20 hover:bg-red-900/40 border border-red-900/60 rounded-xl text-xs text-red-300 font-semibold transition">Purge Saved Memory Clusters</button>
+        </div>
+    </div>
+
+    <script>
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.4.120/pdf.worker.min.js';
+
+    // UI Document Target Hooks
+    const dropZone = document.getElementById('drop-zone'), pdfInput = document.getElementById('pdf-input'), uploadScreen = document.getElementById('upload-screen'), gameScreen = document.getElementById('game-screen'), loadingState = document.getElementById('loading-state'), loadingBar = document.getElementById('loading-bar'), loadingStatus = document.getElementById('loading-status'), loadingPct = document.getElementById('loading-pct'), errorBox = document.getElementById('error-box'), errorMsg = document.getElementById('error-msg'), avatarEl = document.getElementById('avatar'), speakerEl = document.getElementById('speaker'), dialogueEl = document.getElementById('dialogue'), choicesEl = document.getElementById('choices'), chapterEl = document.getElementById('novel-chapter'), scoreEl = document.getElementById('score-display'), sceneCountEl = document.getElementById('scene-counter'), sceneTypeLabel = document.getElementById('scene-type-label'), reviewBanner = document.getElementById('review-banner'), clickZone = document.getElementById('dialogue-click-zone'), settingsDrawer = document.getElementById('settings-drawer'), settingsSheet = document.getElementById('settings-sheet');
+
+    // Engine Core System Settings & Cache States
+    let SETTINGS = { sound: true, speed: 18 };
+    let STATE = { score: 0, currentScene: 0, scenes: [], curriculum: null, textIsPrinting: false, fullPrintedText: "", typewriterTimer: null, currentLeitnerBox: { box1: [], box2: [], mastered: [] } };
+
+    // Native Web Audio Synthesis Architecture
+    const SOUND = {
+        ctx: null,
+        init() { if (!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)(); },
+        playTick() {
+            if(!SETTINGS.sound) return; this.init();
+            let osc = this.ctx.createOscillator(), gain = this.ctx.createGain();
+            osc.type = 'triangle'; osc.frequency.setValueAtTime(110 + Math.random()*30, this.ctx.currentTime);
+            gain.gain.setValueAtTime(0.02, this.ctx.currentTime); gain.gain.exponentialRampToValueAtTime(0.0001, this.ctx.currentTime + 0.03);
+            osc.connect(gain); gain.connect(this.ctx.destination); osc.start(); osc.stop(this.ctx.currentTime + 0.03);
+        },
+        playSuccess() {
+            if(!SETTINGS.sound) return; this.init(); let t = this.ctx.currentTime;
+            [523.3, 659.3, 784.0, 1046.5].forEach((f, i) => {
+                let o = this.ctx.createOscillator(), g = this.ctx.createGain();
+                o.type = 'sine'; o.frequency.setValueAtTime(f, t + i*0.07); g.gain.setValueAtTime(0.06, t + i*0.07);
+                g.gain.exponentialRampToValueAtTime(0.0001, t + i*0.07 + 0.25); o.connect(g); g.connect(this.ctx.destination); o.start(t + i*0.07); o.stop(t + i*0.07 + 0.25);
+            });
+        },
+        playFailure() {
+            if(!SETTINGS.sound) return; this.init(); let t = this.ctx.currentTime;
+            let o = this.ctx.createOscillator(), g = this.ctx.createGain();
+            o.type = 'sawtooth'; o.frequency.setValueAtTime(160, t); o.frequency.linearRampToValueAtTime(80, t + 0.35);
+            g.gain.setValueAtTime(0.08, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
+            o.connect(g); g.connect(this.ctx.destination); o.start(t); o.stop(t + 0.35);
+        },
+        playTransition() {
+            if(!SETTINGS.sound) return; this.init();
+            let o = this.ctx.createOscillator(), g = this.ctx.createGain();
+            o.type = 'sine'; o.frequency.setValueAtTime(280, this.ctx.currentTime); o.frequency.exponentialRampToValueAtTime(520, this.ctx.currentTime + 0.15);
+            g.gain.setValueAtTime(0.03, this.ctx.currentTime); g.gain.exponentialRampToValueAtTime(0.0001, this.ctx.currentTime + 0.15);
+            o.connect(g); g.connect(this.ctx.destination); o.start(); o.stop(this.ctx.currentTime + 0.15);
+        }
+    };
+
+    // Initialization Verification Loops
+    window.addEventListener('DOMContentLoaded', () => {
+        checkPuterAuthLifecycle();
+        window.addEventListener('online', toggleOfflinePillNotification);
+        window.addEventListener('offline', toggleOfflinePillNotification);
+    });
+
+    async function checkPuterAuthLifecycle() {
+        const bar = document.getElementById('auth-status-bar');
+        const txt = document.getElementById('auth-text');
+        const btn = document.getElementById('auth-btn');
+        bar.classList.remove('hidden');
+        try {
+            if (await puter.auth.isSignedIn()) {
+                txt.innerText = "🚀 Neuromorphic Uplink Secure";
+                btn.classList.add('hidden');
+            } else {
+                txt.innerText = "⚠️ Operating under guest frequencies. Sync cloud for maximum bandwidth.";
+                btn.classList.remove('hidden');
+            }
+        } catch(e) {
+            txt.innerText = "⚡ Local Grid Decryption Active";
+        }
+    }
+
+    async function triggerPuterLogin() {
+        try { await puter.auth.signIn(); checkPuterAuthLifecycle(); } catch(e) { console.log(e); }
+    }
+
+    function toggleOfflinePillNotification() {
+        const toast = document.getElementById('offline-toast');
+        if (!navigator.onLine) { toast.classList.remove('scale-0'); toast.classList.add('scale-100'); }
+        else { toast.classList.remove('scale-100'); toast.classList.add('scale-0'); }
+    }
+
+    // High Volume Document Multipoint Matrix Parsing Strategy
+    async function extractTextFromPDF(file) {
+        const buf = await file.arrayBuffer();
+        const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+        const total = pdf.numPages;
+        let outText = "", targetPages = [];
+
+        if (total <= 12) {
+            for(let i=1; i<=total; i++) targetPages.push(i);
+        } else {
+            targetPages.push(1);
+            let interval = (total - 2) / 10;
+            for(let k=1; k<=10; k++) targetPages.push(Math.floor(1 + k * interval));
+            targetPages.push(total);
+        }
+
+        for (let idx = 0; idx < targetPages.length; idx++) {
+            let pNum = targetPages[idx];
+            let page = await pdf.getPage(pNum);
+            let tc = await page.getTextContent();
+            let pText = "", lastY = null;
+            
+            for (let item of tc.items) {
+                if (!item.str.trim()) continue;
+                let y = item.transform ? item.transform[5] : null;
+                if (lastY !== null && Math.abs(y - lastY) > 6) pText += '\n';
+                pText += item.str + ' '; lastY = y;
+            }
+            outText += pText + '\n\n';
+            setProgress(Math.round(((idx + 1) / targetPages.length) * 35), `Siphoning Memory Core Cluster ${idx+1}/${targetPages.length}...`, 'step-extract');
+        }
+        return { text: outText.trim(), total };
+    }
+
+    // DYNAMIC GAME SCI-FI NARRATIVE PROMPT
+    const PROMPT_CURRICULUM = (text) => `
+You are a brilliant game designer and interactive sci-fi visual novel writer. Parse this educational document text and transform it into an immersive, high-stakes interactive adventure storyline where learning the concepts is the only way to advance or survive.
+
+DOCUMENT SOURCE CONCEPTS (This is the real material the player must learn):
+---
+${text}
+---
+
+NARRATIVE FRAMEWORK RULES:
+1. Speak in a vibrant, casual, dramatic, and accessible video game tone. Avoid academic jargon or sounding like a clinical textbook.
+2. The player is an "Operator" trying to repair or unlock a corrupted data mainframe.
+3. Every chapter must feature an engaging theme based strictly on the source text.
+4. The scenes inside each chapter MUST shift characters based on their "type":
+   - "narrative": Setting the scene. A lively AI companion, a rogue scrapper, or ambient system prompt describes a cool metaphor or hook.
+   - "explanation": An eccentric specialist or malfunctioning subsystem breaks down the facts in an exciting, high-energy way.
+   - "socratic": A high-stakes security prompt or a character asking an urgent challenge question to see if the player gets it.
+   - "reinforcement": A wave of relief, celebrating the insight before pushing deeper into the deck.
+
+Respond with a single standalone JSON object matching this schema exactly without markdown syntax or code fences:
+{
+  "title": "Mainframe Deck Designation (e.g. Project Bio-Synth)",
+  "subject": "System Core Category",
+  "chapters": [
+    {
+      "id": 1, "title": "Subsystem Mission Name", "emoji": "📡", "keyConcepts": ["Specific Key Term from text"],
+      "scenes": [
+        { "type": "narrative", "speaker": "Neon (AI Guide)", "speakerEmoji": "🧚", "text": "Whoa! Look at this code stream. It reminds me of [insert an exciting, conversational analogy or story element for the concept]. Let's break past it.", "mood": "curious" },
+        { "type": "explanation", "speaker": "Vector (Data Scrapper)", "speakerEmoji": "🕵️", "text": "Listen up. Here is how this mechanism actually ticks: [explain the concept using vibrant, highly engaging, conversational text]. Got it?", "mood": "teaching" },
+        { "type": "socratic", "speaker": "Security Core", "speakerEmoji": "🛡️", "text": "WARNING: Core lock initiated. To override this sub-routine, explain in your own words: [Ask the core educational challenge prompt vividly]!", "mood": "questioning" },
+        { "type": "reinforcement", "speaker": "Neon (AI Guide)", "speakerEmoji": "🧚", "text": "Boom! The power grid is stabilizing. That connection totally makes sense now. Let's move out!", "mood": "affirming" }
+      ],
+      "spacedRepConcept": "A vital fundamental fact or core definition that needs absolute memorization"
+    }
+  ]
+}`.trim();
+
+    async function startPipeline(file) {
+        dropZone.classList.add('hidden'); loadingState.classList.remove('hidden');
+        setProgress(5, 'Cracking data encryption arrays...', 'step-extract');
+        try {
+            let { text, total } = await extractTextFromPDF(file);
+            if(text.length < 50) throw new Error("This file seems to be empty or unreadable.");
+            
+            setProgress(38, `Weaving text into narrative arrays...`, 'step-parse');
+            let res = await puter.ai.chat(PROMPT_CURRICULUM(text.slice(0, 14000)), { model: 'gpt-4o-mini' });
+            
+            setProgress(75, `Powering up the holographic deck...`, 'step-build');
+            let raw = typeof res === 'string' ? res : (res?.message?.content || res?.text || JSON.stringify(res));
+            if(Array.isArray(raw)) raw = raw.filter(b=>b.type==='text').map(b=>b.text).join('');
+            raw = raw.replace(/```json\s*/gi, '').replace(/```\s*/g, '').trim();
+            
+            let data = JSON.parse(raw);
+            initializeLeitnerDatabase(data);
+            launchGameEngine(data);
+        } catch(e) {
+            console.error(e); document.getElementById('error-box').classList.remove('hidden');
+            document.getElementById('error-msg').innerText = e.message || "Mainframe initialization failure.";
+        }
+    }
+
+    function initializeLeitnerDatabase(curr) {
+        let key = `edunovel_${curr.title.replace(/\s+/g, '_')}`;
+        let saved = localStorage.getItem(key);
+        if (saved) {
+            try { STATE.currentLeitnerBox = JSON.parse(saved); return; } catch(e) {}
+        }
+        STATE.currentLeitnerBox = { box1: [], box2: [], mastered: [] };
+        curr.chapters.forEach(ch => {
+            if (!ch.spacedRepConcept) return;
+            const card = {
+                id: crypto.randomUUID ? crypto.randomUUID() : 'card_' + Math.random().toString(36).substring(2, 11),
+                concept: ch.spacedRepConcept,
+                chapterId: ch.id,
+                box: 1,
+                correctStreak: 0,
+                attempts: 0,
+                mastery: 0,
+                lastReviewed: null,
+                nextReview: Date.now()
+            };
+            STATE.currentLeitnerBox.box1.push(card);
+        });
+        localStorage.setItem(key, JSON.stringify(STATE.currentLeitnerBox));
+    }
+
+    function getDueReviews() {
+        const now = Date.now();
+        return [
+            ...STATE.currentLeitnerBox.box1,
+            ...STATE.currentLeitnerBox.box2
+        ].filter(card => card.nextReview <= now);
+    }
+
+    function launchGameEngine(curr) {
+        STATE.curriculum = curr; STATE.score = 0; STATE.currentScene = 0;
+        
+        let arr = [];
+        const dueReviews = getDueReviews();
+        
+        curr.chapters.forEach((ch, idx) => {
+            if (idx > 0 && dueReviews.length > 0) {
+                let card = dueReviews.shift();
+                arr.push({
+                    type: 'spaced-review', chapter: "Data Paradox Node", speaker: "Memory Core glitch", speakerEmoji: "🚨",
+                    text: `ALERT! System paradox detected. An older concept is causing a feedback loop. Quick! Prove you remember: "${card.concept}"`,
+                    mood: "review", isReview: true, reviewCardId: card.id, concept: card.concept, keyConcepts: [card.concept]
+                });
+            }
+            ch.scenes.forEach(sc => {
+                arr.push({ ...sc, chapter: `${ch.emoji || '🛰️'} ${ch.title}`, keyConcepts: ch.keyConcepts });
+            });
+        });
+        
+        STATE.scenes = arr;
+        uploadScreen.classList.add('hidden'); gameScreen.classList.remove('hidden');
+        gameScreen.classList.add('flex'); spawnParticlesContainer(); renderScene(0);
+    }
+
+    function renderScene(idx) {
+        if(idx >= STATE.scenes.length) { renderCompletionMasteryReport(); return; }
+        const sc = STATE.scenes[idx]; STATE.currentScene = idx;
+        
+        if (sceneCountEl) {
+            sceneCountEl.textContent = `${idx+1}/${STATE.scenes.length}`;
+        }
+        chapterEl.textContent = sc.chapter || ""; sceneTypeLabel.textContent = sc.type;
+        reviewBanner.classList.toggle('hidden', !sc.isReview);
+        
+        // Visual Mood Interpolations
+        let bg = 'linear-gradient(180deg, #0f0f1a 0%, #0d0d1e 100%)', anim = 'avatar-idle';
+        if(sc.mood === 'curious') bg = 'linear-gradient(180deg, #0a051c 0%, #05020f 100%)';
+        if(sc.mood === 'questioning') { bg = 'linear-gradient(180deg, #1c1105 0%, #0f0a02 100%)'; anim = 'avatar-thinking'; }
+        if(sc.mood === 'affirming') bg = 'linear-gradient(180deg, #051c14 0%, #020f0b 100%)';
+        if(sc.mood === 'review') { bg = 'linear-gradient(180deg, #1c0516 0%, #0f020c 100%)'; anim = 'avatar-thinking'; }
+        
+        document.getElementById('stage-bg').style.background = bg;
+        avatarEl.className = `text-7xl transition-all duration-300 transform ${anim}`;
+        avatarEl.textContent = sc.speakerEmoji || "🤖";
+        speakerEl.textContent = sc.speaker || "System Info";
+        
+        SOUND.playTransition();
+        choicesEl.innerHTML = "";
+        typewriteTextEngine(dialogueEl, sc.text, () => renderContextOptions(sc));
+    }
+
+    clickZone.onclick = () => {
+        if (STATE.textIsPrinting) {
+            clearTimeout(STATE.typewriterTimer);
+            STATE.textIsPrinting = false;
+            dialogueEl.textContent = STATE.fullPrintedText;
+            dialogueEl.classList.remove('typewriter-cursor');
+            document.getElementById('typing-dot').classList.add('hidden');
+            renderContextOptions(STATE.scenes[STATE.currentScene]);
+        }
+    };
+
+    function typewriteTextEngine(el, text, onDone) {
+        clearTimeout(STATE.typewriterTimer);
+        STATE.textIsPrinting = true; STATE.fullPrintedText = text;
+        el.classList.add('typewriter-cursor'); document.getElementById('typing-dot').classList.remove('hidden');
+        el.textContent = ''; let i = 0;
+        function t() {
+            if (i < text.length) {
+                el.textContent += text[i++];
+                if(i % 3 === 0) SOUND.playTick();
+                STATE.typewriterTimer = setTimeout(t, SETTINGS.speed);
+            } else {
+                el.classList.remove('typewriter-cursor'); document.getElementById('typing-dot').classList.add('hidden');
+                STATE.textIsPrinting = false; if (onDone) onDone();
+            }
+        }
+        t();
+    }
+
+    function renderContextOptions(sc) {
+        choicesEl.innerHTML = "";
+        if (sc.type === 'socratic' || sc.type === 'spaced-review') {
+            const wrapper = document.createElement('div'); wrapper.className = "w-full space-y-2 animate-fade-in";
+            const area = document.createElement('textarea');
+            area.placeholder = "Type your response to bypass the lock screen...";
+            area.className = "w-full h-18 p-3 rounded-xl bg-slate-900 border border-slate-800 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 transition resize-none";
+            
+            area.onfocus = () => { setTimeout(() => area.scrollIntoView({ behavior: 'smooth', block: 'center' }), 120); };
+            
+            const btn = document.createElement('button');
+            btn.className = "w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 rounded-xl text-xs font-bold transition tracking-wide shadow-lg";
+            btn.innerText = "ENGAGE PROTOCOLS ⚡";
+            btn.onclick = () => processLiveSocraticAIResponse(sc, area.value.trim(), btn, area);
+            
+            wrapper.appendChild(area); wrapper.appendChild(btn); choicesEl.appendChild(wrapper);
+        } else {
+            const btn = document.createElement('button');
+            btn.className = "choice-btn w-full text-center px-4 py-2.5 rounded-xl text-xs text-indigo-300 font-bold tracking-wide";
+            btn.innerText = "👉 Keep exploring the sector"; btn.onclick = () => renderScene(STATE.currentScene + 1);
+            choicesEl.appendChild(btn);
+        }
+    }
+
+    async function processLiveSocraticAIResponse(sc, ans, btn, area) {
+        if(!ans) return; btn.disabled = true; area.disabled = true;
+        btn.innerText = "Transmitting response data... 🛰️";
+        document.getElementById('typing-dot').classList.remove('hidden');
+        
+        const PROMPT = `Context prompt presented to player: "${sc.text}". Player Response: "${ans}". Act as a lively, enthusiastic game master evaluating their answer. Return a raw JSON structure matching exactly this format: {"correct": true/false, "points": 15, "feedback": "Character reaction. If correct, cheer them on excitedly. If wrong, give a clever, fun hint in-character to help them remember without being clinical. Max 2 short conversational sentences."}`;
+        try {
+            let res = await puter.ai.chat(PROMPT, { model: 'gpt-4o-mini' });
+            let rText = typeof res === 'string' ? res : (res?.message?.content || res?.text || JSON.stringify(res));
+            if(Array.isArray(rText)) rText = rText.filter(b=>b.type==='text').map(b=>b.text).join('');
+            rText = rText.replace(/```json\s*/gi, '').replace(/```\s*/g, '').trim();
+            let out = JSON.parse(rText);
+            
+            document.getElementById('typing-dot').classList.add('hidden');
+            
+            if (sc.reviewCardId) {
+                updateLeitnerCard(sc.reviewCardId, out.correct);
+            } else {
+                let concept = sc.keyConcepts ? sc.keyConcepts[0] : "General Core Idea";
+                let existingCard = [
+                    ...STATE.currentLeitnerBox.box1,
+                    ...STATE.currentLeitnerBox.box2,
+                    ...STATE.currentLeitnerBox.mastered
+                ].find(c => c.concept === concept);
+
+                if (!existingCard) {
+                    let freshCard = {
+                        id: crypto.randomUUID ? crypto.randomUUID() : 'card_' + Math.random().toString(36).substring(2, 11),
+                        concept: concept,
+                        chapterId: STATE.currentScene,
+                        box: 1, correctStreak: 0, attempts: 0, mastery: 0, lastReviewed: null, nextReview: Date.now()
+                    };
+                    STATE.currentLeitnerBox.box1.push(freshCard);
+                    updateLeitnerCard(freshCard.id, out.correct);
+                } else {
+                    updateLeitnerCard(existingCard.id, out.correct);
+                }
+            }
+
+            if(out.correct) {
+                avatarEl.className = "text-7xl avatar-celebrate"; SOUND.playSuccess();
+                STATE.score += out.points || 15; scoreEl.textContent = STATE.score;
+            } else {
+                avatarEl.className = "text-7xl avatar-wrong"; SOUND.playFailure();
+            }
+            
+            typewriteTextEngine(dialogueEl, out.feedback, () => {
+                choicesEl.innerHTML = "";
+                const nxt = document.createElement('button');
+                nxt.className = "choice-btn w-full text-center px-4 py-2.5 rounded-xl text-xs text-indigo-300 font-bold";
+                nxt.innerText = "👉 Advance Deeper"; nxt.onclick = () => renderScene(STATE.currentScene + 1);
+                choicesEl.appendChild(nxt);
+            });
+        } catch(e) {
+            document.getElementById('typing-dot').classList.add('hidden');
+            SOUND.playSuccess(); renderScene(STATE.currentScene + 1);
+        }
+    }
+
+    function updateLeitnerCard(cardId, correct) {
+        const allCards = [
+            ...STATE.currentLeitnerBox.box1,
+            ...STATE.currentLeitnerBox.box2,
+            ...STATE.currentLeitnerBox.mastered
+        ];
+        const card = allCards.find(c => c.id === cardId);
+        if (!card) return;
+
+        card.attempts++;
+        card.lastReviewed = Date.now();
+
+        STATE.currentLeitnerBox.box1 = STATE.currentLeitnerBox.box1.filter(c => c.id !== cardId);
+        STATE.currentLeitnerBox.box2 = STATE.currentLeitnerBox.box2.filter(c => c.id !== cardId);
+        STATE.currentLeitnerBox.mastered = STATE.currentLeitnerBox.mastered.filter(c => c.id !== cardId);
+
+        if (correct) {
+            card.correctStreak++;
+            if (card.box === 1) {
+                card.box = 2;
+                card.nextReview = Date.now() + 180000;
+            } else if (card.box === 2) {
+                card.box = 3;
+                card.mastery = 100;
+                card.nextReview = Date.now() + 604800000;
+            }
+        } else {
+            card.correctStreak = 0;
+            card.box = 1;
+            card.nextReview = Date.now() + 60000;
+        }
+
+        if (card.box === 1) STATE.currentLeitnerBox.box1.push(card);
+        else if (card.box === 2) STATE.currentLeitnerBox.box2.push(card);
+        else STATE.currentLeitnerBox.mastered.push(card);
+
+        persistLeitner();
+    }
+
+    function persistLeitner() {
+        if (!STATE.curriculum) return;
+        const key = `edunovel_${STATE.curriculum.title.replace(/\s+/g,'_')}`;
+        localStorage.setItem(key, JSON.stringify(STATE.currentLeitnerBox));
+    }
+
+    function openSettings() {
+        document.getElementById('l-b1').textContent = STATE.currentLeitnerBox.box1.length;
+        document.getElementById('l-b2').textContent = STATE.currentLeitnerBox.box2.length;
+        document.getElementById('l-bm').textContent = STATE.currentLeitnerBox.mastered.length;
+        
+        settingsDrawer.classList.remove('pointer-events-none', 'opacity-0');
+        requestAnimationFrame(() => {
+            settingsDrawer.classList.add('opacity-100');
+            settingsSheet.classList.remove('translate-y-full');
+        });
+    }
+    
+    function closeSettings() {
+        settingsSheet.classList.add('translate-y-full');
+        settingsDrawer.classList.remove('opacity-100');
+        setTimeout(() => {
+            settingsDrawer.classList.add('pointer-events-none', 'opacity-0');
+        }, 300);
+    }
+
+    function toggleSoundSetting() {
+        SETTINGS.sound = !SETTINGS.sound;
+        document.getElementById('sound-toggle-btn').innerText = SETTINGS.sound ? "ON" : "OFF";
+        document.getElementById('sound-toggle-btn').className = SETTINGS.sound ? "px-3 py-1 rounded-lg bg-indigo-600 font-bold text-white" : "px-3 py-1 rounded-lg bg-slate-800 font-bold text-slate-400";
+    }
+    function updateSpeedSetting(v) {
+        SETTINGS.speed = 45 - v;
+        document.getElementById('speed-lbl').innerText = v < 15 ? "Slow" : (v > 30 ? "Instant" : "Normal");
+    }
+    function wipeLocalStoragePipeline() {
+        if(confirm("Confirm hard wipe of current mainframe memory slots?")) { localStorage.clear(); location.reload(); }
+    }
+    function setProgress(pct, msg, stepId) {
+        loadingBar.style.width = pct + '%'; loadingPct.textContent = pct + '%';
+        if (msg) loadingStatus.textContent = msg;
+        if (stepId) {
+            let c = document.getElementById(stepId); if(c) c.style.background = 'rgba(99,102,241,0.1)';
+        }
+    }
+    function resetToUpload() { pdfInput.value = ''; location.reload(); }
+
+    function renderCompletionMasteryReport() {
+        speakerEl.textContent = "System Secured!"; avatarEl.textContent = "🌌";
+        sceneTypeLabel.textContent = "DECK CLEAN"; reviewBanner.classList.add('hidden');
+        dialogueEl.textContent = `Amazing work, Operator! You completely bypassed the structural firewalls and absorbed the data core perfectly. Final power grid rating: ${STATE.score} energy units. Mainframe is now completely stable.`;
+        choicesEl.innerHTML = "";
+        const b = document.createElement('button'); b.className = "choice-btn w-full text-center px-4 py-2.5 rounded-xl text-xs text-purple-300 font-bold";
+        b.innerText = "🔄 Inject New Data Core"; b.onclick = () => location.reload(); choicesEl.appendChild(b);
+    }
+
+    function spawnParticlesContainer() {
+        const c = document.getElementById('particles'); c.innerHTML = '';
+        for (let i = 0; i < 8; i++) {
+            const p = document.createElement('div'); p.className = 'particle absolute rounded-full bg-indigo-500/30';
+            let sz = 3 + Math.random()*3; p.style.cssText = `width:${sz}px;height:${sz}px;left:${Math.random()*100}%;bottom:${Math.random()*20}%;animation-delay:${Math.random()*2}s;`;
+            c.appendChild(p);
+        }
+    }
+
+    dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('border-indigo-500','bg-indigo-950/20'); });
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('border-indigo-500','bg-indigo-950/20'));
+    dropZone.addEventListener('drop', e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f && f.type === 'application/pdf') startPipeline(f); });
+    dropZone.addEventListener('click', () => pdfInput.click());
+    pdfInput.addEventListener('change', e => { const f = e.target.files[0]; if (f && f.type === 'application/pdf') startPipeline(f); });
+    </script>
+</body>
+</html>
